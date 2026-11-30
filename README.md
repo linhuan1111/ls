@@ -83,17 +83,17 @@ int lstat(const char *path, struct stat *buf);
 ```
 struct stat { 
     dev_t         st_dev;       //文件的设备编号 
-    ino_t         st_ino;       //节点 
+    ino_t         st_ino;       //节点 8字节无符号整形
     mode_t        st_mode;      //文件的类型和存取的权限 
-    nlink_t       st_nlink;     //连到该文件的硬连接数目，刚建立的文件值为1 
-    uid_t         st_uid;       //用户ID 
-    gid_t         st_gid;       //组ID 
+    nlink_t       st_nlink;     //连到该文件的硬连接数目，刚建立的文件值为1 8字节整数
+    uid_t         st_uid;       //用户ID  4字节整数
+    gid_t         st_gid;       //组ID   4字节整数
     dev_t         st_rdev;      //(设备类型)若此文件为设备文件，则为其设备编号 
-    off_t         st_size;      //文件字节数(文件大小) 
+    off_t         st_size;      //文件字节数(文件大小)  8字节整形
     unsigned long st_blksize;   //块大小(文件系统的I/O 缓冲区大小) 
     unsigned long st_blocks;    //块数 
     time_t        st_atime;     //最后一次访问时间 
-    time_t        st_mtime;     //最后一次修改时间 
+    time_t        st_mtime;     //最后一次修改时间 8字节，秒数
     time_t        st_ctime;     //最后一次改变时间(指属性) 
 }; 
 ```
@@ -101,19 +101,38 @@ struct stat {
 普通文件，目录文件，块特殊文件，字符特殊文件，套接字，FIFO，符号链接.
 文件类型信息包含在stat结构的st_mode成员中,可以用如下的宏确定文件类型,这些宏是stat结构中st_mode的成员
 
-S_ISREG();
+S_ISREG();普通文件
 
-S_ISDIR();
+S_ISDIR();目录文件
 
-S_ISBLK();
+S_ISBLK();块特殊文件
 
-S_ISCHR();
+S_ISCHR();字符特殊文件
 
-S_ISSOCK();
+S_ISSOCK();套接字
 
-S_ISFIFO();
+S_ISFIFO();FIFO
 
-S_ISLNK();
+S_ISLNK();链接
+
+• 所有者（User）权限
+	• S_IRUSR：所有者可读（00400）
+	• S_IWUSR：所有者可写（00200）
+	• S_IXUSR：所有者可执行（00100）
+• 所属组（Group）权限
+	• S_IRGRP：所属组可读（00040）
+	• S_IWGRP：所属组可写（00020）
+	• S_IXGRP：所属组可执行（00010）
+• 其他人（Others）权限
+	• S_IROTH：其他人可读（00004）
+	• S_IWOTH：其他人可写（00002）
+	• S_IXOTH：其他人可执行（00001）
+
+Unix 系统中用来判断文件类型的宏（在 Python 的 stat 模块中也有同名函数），用于检查 stat 结构体中的 st_mode 是否表示常规文件（regular file）。
+
+基本用途
+• 返回值：如果 mode 来自常规文件，返回非零值（真）；否则返回 0（假）。
+• 常见来源：通常先通过 stat()、lstat() 或 fstat() 获取 struct stat，再传入 sb.st_mode。
 
 #### 返回说明：
 成功执行时，返回0。失败返回-1，errno被设为以下的某个值
@@ -134,3 +153,29 @@ char * str:目标地址；
 size_t size：限定长度；
 const char * format：格式化
 ...:来源，依旧指针
+
+
+### 排序
+qsort 是 C 语言标准库（头文件 <stdlib.h>）中的通用数组排序函数，通常采用快速排序（或混合排序）实现，平均时间复杂度为 O(nlog n)，直接原地修改数组且无返回值。
+
+函数原型与参数
+```
+void qsort(void *base, size_t nmemb, size_t size,int (*compar)(const void *, const void *));
+ ```
+
+• base：指向待排序数组首元素的指针。
+• nmemb：数组中元素的个数。
+• size：每个元素占用的字节数（通常用 sizeof 获取）。
+• compar：比较函数指针，接收两个 const void * 参数，返回：
+	• 小于 0：第一个参数排在第二个参数之前（升序时即前者小于后者）。
+	• 等于 0：两者顺序不变（相等元素在排序后的相对位置未指定/不稳定）。
+	• 大于 0：第一个参数排在第二个参数之后。
+
+```
+    int bijiao(const void *a,const void *b)  //大(晚)的在前，降序
+    {
+        time_t ia=((struct wenjian*)a)->shujv.st_mtime;//根据结构体大小向后读字节，必须先强转
+        time_t ib=((struct wenjian*)b)->shujv.st_mtime;
+        return ib-ia;
+    }
+```

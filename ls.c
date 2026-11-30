@@ -1,7 +1,7 @@
 #include<stdio.h>//printf
 #include<dirent.h>//打开、读取、关闭文件
 #include<string.h>//strcpy（目标，来源），搬运字符串，带'\0'；对比memcpy（目标，来源，字节数）,不带'\0'
-#include<stdlib.h>//用strbuf了，realloc之类的
+#include<stdlib.h>//用strbuf了，realloc之类的//qsort排序
 #include<time.h>
 #include<sys/types.h>//很多类型
 #include<sys/stat.h>//定义struct stat和其他文件类型的宏
@@ -50,12 +50,34 @@
     return alloc;
 }
 
+void qianzhui(mode_t m,char buf[11])
+{
+    buf[0]=S_ISDIR(m)?'d':S_ISREG(m)?'-':S_ISLNK(m)?'l':'?';//判断文件类型，下为判断权限
+    buf[1]=(m&S_IRUSR)?'r':'-';//读//按位与，有0就为0；表达式 m & S_IRUSR（假设 m 就是 st_mode）是标准的按位与（Bitwise AND）位掩码操作，
+    buf[2]=(m&S_IWUSR)?'w':'-';//写//用来检测文件所有者是否具有“读”权限。宏定义的值：S_IRUSR 在系统头文件中被定义二进制 0000 0001 0000 0000）。
+    buf[3]=(m&S_IXUSR)?'x':'-';//执行//只有代表“所有者读权限”的那一位是 1，其余位全为 0。
+    buf[4]=(m&S_IRGRP)?'r':'-';
+    buf[5]=(m&S_IWGRP)?'w':'-';
+    buf[6]=(m&S_IXGRP)?'x':'-';
+    buf[7]=(m&S_IROTH)?'r':'-'; 
+    buf[8]=(m&S_IWOTH)?'w':'-';
+    buf[9]=(m&S_IXOTH)?'x':'-';
+    buf[10]='\0';                      
+}
+
+int bijiao(const void *a,const void *b)//大(晚)的在前，降序
+{
+    time_t ia=((struct wenjian*)a)->shujv.st_mtime;//根据结构体向后读字节，必须先强转
+    time_t ib=((struct wenjian*)b)->shujv.st_mtime;
+    return (ia<ib)-(ia>ib);
+}
+
 int main(int argc,char *argv[])
 {
-    struct wenjian *wj=NULL;
-    size_t alloc=0;
-    int shu=0;//记录在wj存了多少个文件名
-    for(int z=0;z<argc;z++)
+    const char*lujing[PATH_MAX]={0};//"."表示当前路径
+    lujing[0]=".";
+    int jing=0;
+    for(int z=1;z<argc;z++)
     {
         if(argv[z][0]=='-')//argv本身就是两层，外层会用‘ ’隔开，内层可以再一个个看
         {
@@ -72,37 +94,61 @@ int main(int argc,char *argv[])
                 if(argv[z][f]=='s') s=1;
             }
         }
-    }
-    const char*lujing=argc>1?argv[1]:".";//"."表示当前路径
-    dir=opendir(lujing);
-    if(dir==NULL)
-    {
-        return 1;
-    }
-    while((du=readdir(dir))!=NULL)//现在本身就是打印全体的，需要在没有-a的时候隐藏隐藏文件
-    {
-        if((a==0)&&(du->d_name[0]=='.'))
+        else
         {
-            continue;
+            lujing[jing]=argv[z];
+            jing++;
         }
-        alloc=strbuf_next_alloc(alloc,shu+1);
-        struct wenjian *newbuf = (struct wenjian *)realloc(wj,alloc*sizeof(struct wenjian));//realloc(要被重新分配的内存块，分配大小字节数)                                                                        //分配大小字节数：个数（size_t)*sizeof(类型)
-        if (newbuf == NULL)
+    }
+    if(jing==0) jing=1;
+    for(int x=0;x<jing;x++)//jing等于实际存的格子个数(从1开始数)
+    {
+        struct wenjian *wj=NULL;
+        size_t alloc=0;
+        int shu=0;//记录在wj存了多少个文件名
+        dir=opendir(lujing[x]);
+        if(dir==NULL)
         {
             return 1;
         }
-        wj=newbuf;
-        strcpy(wj[shu].name,du->d_name);//可以把strbuf的动态扩容拿过来
-        char qlujing[PATH_MAX];
-        snprintf (qlujing,sizeof(qlujing),"%s/%s",lujing,du->d_name);
-        lstat(qlujing,&wj[shu].shujv);//避免递归遇到链接循环//需要lujing+du->d_name//wj的第shu个盒子里面有一个小盒子的地址
-        shu++;
+        while((du=readdir(dir))!=NULL)//现在本身就是打印全体的，需要在没有-a的时候隐藏隐藏文件
+        {
+            if((a==0)&&(du->d_name[0]=='.'))
+            {
+                continue;
+            }
+            alloc=strbuf_next_alloc(alloc,shu+1);
+            struct wenjian *newbuf = (struct wenjian *)realloc(wj,alloc*sizeof(struct wenjian));//realloc(要被重新分配的内存块，分配大小字节数)                                                                        //分配大小字节数：个数（size_t)*sizeof(类型)
+            if (newbuf == NULL)
+            {
+                return 1;
+            }
+            wj=newbuf;
+            strcpy(wj[shu].name,du->d_name);//可以把strbuf的动态扩容拿过来
+            char qlujing[PATH_MAX];
+            snprintf (qlujing,sizeof(qlujing),"%s/%s",lujing[x],du->d_name);
+            lstat(qlujing,&wj[shu].shujv);//避免递归遇到链接循环//需要lujing+du->d_name//wj的第shu个盒子里面有一个小盒子的地址
+            shu++;
+        }
+        closedir(dir);
+        if(t==1) qsort(wj,shu,sizeof(struct wenjian),bijiao);
+        for(int j=0;j<shu;j++)
+        {
+            if(i==1) printf("%lu ",wj[j].shujv.st_ino);
+            if(l==1)
+            {
+                mode_t m=wj[j].shujv.st_mode;
+                char buf[11]={0};
+                qianzhui(m,buf);
+                printf("%s %ld %d %d %ld %ld %s\n",buf,wj[j].shujv.st_nlink,wj[j].shujv.st_uid,wj[j].shujv.st_gid,wj[j].shujv.st_size,wj[j].shujv.st_mtime,wj[j].name);
+            }
+            else
+            {
+                if(s==1) printf("%ld ",wj[j].shujv.st_size);
+                printf("%s\n",wj[j].name);
+            }
+        }
+        free(wj);
     }
-    closedir(dir);
-    for(int j=0;j<shu;j++)
-    {
-        printf("%s\n",wj[j].name);
-    }
-    free(wj);
     return 0;
 }
