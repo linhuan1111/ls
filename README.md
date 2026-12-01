@@ -9,6 +9,8 @@
 |-i|显示文件的inode编号(文件元信息)|
 |-s|显示文件大小|
 
+默认按照文件名排序
+
 文件名存放在目录当中，但Linux系统内部不使用文件名，而是使用inode号码识别文件。对于系统来说文件名只是inode号码便于识别的别称。
 #### ls -i:
 直接查看文件inode号码，也可以通过stat查看文件inode信息(包括inode号、文件类型、硬连接数、权限、所有权、大小、时间戳...)查看inode号码。
@@ -179,3 +181,9 @@ void qsort(void *base, size_t nmemb, size_t size,int (*compar)(const void *, con
         return ib-ia;
     }
 ```
+
+int strcmp(const char *str1, const char *str2)
+strcmp，比较函数，指针进入字符串挨个字符比较，遇'\0'为止
+如果 string1 小于 string2 ，则返回小于0 的值；
+如果 string1 大于 string2 ，则返回大于0 的值；
+如果它们相等，则返回 0 。

@@ -71,7 +71,7 @@ int shunxu(const void *a,const void *b)
     return z;
 }
 
-int nixu(const void *a,const void *b)//大(晚)的在前，降序
+int shijian(const void *a,const void *b)//大(晚)的在前，降序
 {
     time_t ia=((struct wenjian*)a)->shujv.st_mtime;//根据结构体向后读字节，必须先强转
     time_t ib=((struct wenjian*)b)->shujv.st_mtime;
@@ -140,7 +140,7 @@ int main(int argc,char *argv[])
 
         if(t==1) 
         {
-            qsort(wj,shu,sizeof(struct wenjian),nixu);//逆序
+            qsort(wj,shu,sizeof(struct wenjian),shijian);//时间从新到旧
         }
         else
         {
@@ -149,7 +149,7 @@ int main(int argc,char *argv[])
         for(int j=0;j<shu;j++)//wj的个数，第几个文件。
         {
             int y=j;//实际打印哪个文件
-            if(r==1) y=shu-1-j;
+            if(r==1) y=shu-1-j;//逆序
             if(i==1) printf("%lu ",wj[y].shujv.st_ino);
             if(l==1)
             {
