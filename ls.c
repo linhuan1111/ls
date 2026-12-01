@@ -83,6 +83,8 @@ int main(int argc,char *argv[])
     const char*lujing[PATH_MAX]={0};//"."表示当前路径
     lujing[0]=".";
     int jing=0;
+
+    //读取命令行参数、路径
     for(int z=1;z<argc;z++)
     {
         if(argv[z][0]=='-')//argv本身就是两层，外层会用‘ ’隔开，内层可以再一个个看
@@ -106,17 +108,23 @@ int main(int argc,char *argv[])
             jing++;
         }
     }
+
+    //路径循环
     if(jing==0) jing=1;
     for(int x=0;x<jing;x++)//jing等于实际存的格子个数(从1开始数)
     {
         struct wenjian *wj=NULL;
         size_t alloc=0;
         int shu=0;//记录在wj存了多少个文件名
+
+        //读取文件名
         dir=opendir(lujing[x]);
         if(dir==NULL)
         {
             return 1;
         }
+
+        //存储文件名
         while((du=readdir(dir))!=NULL)//现在本身就是打印全体的，需要在没有-a的时候隐藏隐藏文件
         {
             if((a==0)&&(du->d_name[0]=='.'))
@@ -131,6 +139,8 @@ int main(int argc,char *argv[])
             }
             wj=newbuf;
             strcpy(wj[shu].name,du->d_name);//可以把strbuf的动态扩容拿过来
+
+            //存储文件数据
             char qlujing[PATH_MAX];
             snprintf (qlujing,sizeof(qlujing),"%s/%s",lujing[x],du->d_name);
             lstat(qlujing,&wj[shu].shujv);//避免递归遇到链接循环//需要lujing+du->d_name//wj的第shu个盒子里面有一个小盒子的地址
@@ -138,6 +148,7 @@ int main(int argc,char *argv[])
         }
         closedir(dir);
 
+        //文件名排序
         if(t==1) 
         {
             qsort(wj,shu,sizeof(struct wenjian),shijian);//时间从新到旧
@@ -146,6 +157,8 @@ int main(int argc,char *argv[])
         {
             qsort(wj,shu,sizeof(struct wenjian),shunxu);//顺序
         }
+
+        //循环文件打印
         for(int j=0;j<shu;j++)//wj的个数，第几个文件。
         {
             int y=j;//实际打印哪个文件
@@ -164,6 +177,8 @@ int main(int argc,char *argv[])
                 printf("%s\n",wj[y].name);
             }
         }
+
+        //清空wj，为下一个路径准备
         free(wj);
     }
     return 0;
