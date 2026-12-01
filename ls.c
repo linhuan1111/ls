@@ -65,7 +65,13 @@ void qianzhui(mode_t m,char buf[11])
     buf[10]='\0';                      
 }
 
-int bijiao(const void *a,const void *b)//大(晚)的在前，降序
+int shunxu(const void *a,const void *b)
+{
+    int z=strcmp(((struct wenjian*)a)->name,((struct wenjian*)b)->name);
+    return z;
+}
+
+int nixu(const void *a,const void *b)//大(晚)的在前，降序
 {
     time_t ia=((struct wenjian*)a)->shujv.st_mtime;//根据结构体向后读字节，必须先强转
     time_t ib=((struct wenjian*)b)->shujv.st_mtime;
@@ -131,21 +137,31 @@ int main(int argc,char *argv[])
             shu++;
         }
         closedir(dir);
-        if(t==1) qsort(wj,shu,sizeof(struct wenjian),bijiao);
-        for(int j=0;j<shu;j++)
+
+        if(t==1) 
         {
-            if(i==1) printf("%lu ",wj[j].shujv.st_ino);
+            qsort(wj,shu,sizeof(struct wenjian),nixu);//逆序
+        }
+        else
+        {
+            qsort(wj,shu,sizeof(struct wenjian),shunxu);//顺序
+        }
+        for(int j=0;j<shu;j++)//wj的个数，第几个文件。
+        {
+            int y=j;//实际打印哪个文件
+            if(r==1) y=shu-1-j;
+            if(i==1) printf("%lu ",wj[y].shujv.st_ino);
             if(l==1)
             {
-                mode_t m=wj[j].shujv.st_mode;
+                mode_t m=wj[y].shujv.st_mode;
                 char buf[11]={0};
                 qianzhui(m,buf);
-                printf("%s %ld %d %d %ld %ld %s\n",buf,wj[j].shujv.st_nlink,wj[j].shujv.st_uid,wj[j].shujv.st_gid,wj[j].shujv.st_size,wj[j].shujv.st_mtime,wj[j].name);
+                printf("%s %ld %d %d %ld %ld %s\n",buf,wj[y].shujv.st_nlink,wj[y].shujv.st_uid,wj[y].shujv.st_gid,wj[y].shujv.st_size,wj[y].shujv.st_mtime,wj[y].name);
             }
             else
             {
-                if(s==1) printf("%ld ",wj[j].shujv.st_size);
-                printf("%s\n",wj[j].name);
+                if(s==1) printf("%ld ",wj[y].shujv.st_size);
+                printf("%s\n",wj[y].name);
             }
         }
         free(wj);
