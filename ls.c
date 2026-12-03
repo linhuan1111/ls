@@ -1,4 +1,4 @@
-#include<stdio.h>//printf
+#include<stdio.h>//printf,perror打印错误信息
 #include<dirent.h>//打开、读取、关闭文件
 #include<string.h>//strcpy（目标，来源），搬运字符串，带'\0'；对比memcpy（目标，来源，字节数）,不带'\0'
 #include<stdlib.h>//用strbuf了，realloc之类的//qsort排序
@@ -78,6 +78,101 @@ int shijian(const void *a,const void *b)//大(晚)的在前，降序
     return (ia<ib)-(ia>ib);
 }
 
+void ls(const char*lujing[],int jing)
+{
+     //路径循环
+    if(jing==0) jing=1;
+    for(int x=0;x<jing;x++)//jing等于实际存的格子个数(从1开始数)
+    {
+        struct wenjian *wj=NULL;
+        size_t alloc=0;
+        int shu=0;//记录在wj存了多少个文件名
+        char qlujing[PATH_MAX];
+        //读取文件名
+        dir=opendir(lujing[x]);
+        if(dir==NULL)
+        {
+            perror("opendir");  //打印错误信息
+            return;
+        }
+
+        //存储文件名
+        while((du=readdir(dir))!=NULL)//现在本身就是打印全体的，需要在没有-a的时候隐藏隐藏文件
+        {
+            if((a==0)&&(du->d_name[0]=='.'))
+            {
+                continue;
+            }
+            alloc=strbuf_next_alloc(alloc,shu+1);
+            struct wenjian *newbuf = (struct wenjian *)realloc(wj,alloc*sizeof(struct wenjian));//realloc(要被重新分配的内存块，分配大小字节数)                                                                        //分配大小字节数：个数（size_t)*sizeof(类型)
+            if (newbuf == NULL)
+            {
+                perror("realloc");  //打印错误信息
+                return;
+            }
+            wj=newbuf;
+            strcpy(wj[shu].name,du->d_name);//可以把strbuf的动态扩容拿过来
+
+            //存储文件数据
+            snprintf (qlujing,sizeof(qlujing),"%s/%s",lujing[x],du->d_name);
+            lstat(qlujing,&wj[shu].shujv);//避免递归遇到链接循环//需要lujing+du->d_name//wj的第shu个盒子里面有一个小盒子的地址
+            shu++;
+        }
+        closedir(dir);
+
+        //文件名排序
+        if(t==1) 
+        {
+            qsort(wj,shu,sizeof(struct wenjian),shijian);//时间从新到旧
+        }
+        else
+        {
+            qsort(wj,shu,sizeof(struct wenjian),shunxu);//顺序
+        }
+
+        if(R==1) printf("%s:\n",lujing[x]);
+
+        //循环文件打印
+        for(int j=0;j<shu;j++)//wj的个数，第几个文件。
+        {
+            int y=j;//实际打印哪个文件
+            if(r==1) y=shu-1-j;//逆序
+            if(i==1) printf("%lu ",wj[y].shujv.st_ino);
+            if(l==1)
+            {
+                mode_t m=wj[y].shujv.st_mode;
+                char buf[11]={0};
+                qianzhui(m,buf);
+                printf("%s %ld %d %d %ld %ld %s\n",buf,wj[y].shujv.st_nlink,wj[y].shujv.st_uid,wj[y].shujv.st_gid,wj[y].shujv.st_size,wj[y].shujv.st_mtime,wj[y].name);
+            }
+            else
+            {
+                if(s==1) printf("%ld ",wj[y].shujv.st_size);
+                printf("%s\n",wj[y].name);
+            }
+        }
+        if(R==1)
+        {
+            for(int y=0;y<shu;y++)
+            {
+                if((strcmp(wj[y].name,".")!=0)&&(strcmp(wj[y].name,"..")!=0))
+                {
+                    char qqlujing[PATH_MAX];
+                    snprintf(qqlujing,sizeof(qqlujing),"%s/%s",lujing[x],wj[y].name);
+                    if(S_ISDIR(wj[y].shujv.st_mode))
+                    {
+                        printf("\n");
+                        const char *newlujing[1]={0};
+                        newlujing[0]=qqlujing;
+                        ls(newlujing,1);
+                    }
+                }
+            }
+        }
+        //清空wj，为下一个路径准备
+        free(wj);
+    }
+}
 int main(int argc,char *argv[])
 {
     const char*lujing[PATH_MAX]={0};//"."表示当前路径
@@ -108,78 +203,6 @@ int main(int argc,char *argv[])
             jing++;
         }
     }
-
-    //路径循环
-    if(jing==0) jing=1;
-    for(int x=0;x<jing;x++)//jing等于实际存的格子个数(从1开始数)
-    {
-        struct wenjian *wj=NULL;
-        size_t alloc=0;
-        int shu=0;//记录在wj存了多少个文件名
-
-        //读取文件名
-        dir=opendir(lujing[x]);
-        if(dir==NULL)
-        {
-            return 1;
-        }
-
-        //存储文件名
-        while((du=readdir(dir))!=NULL)//现在本身就是打印全体的，需要在没有-a的时候隐藏隐藏文件
-        {
-            if((a==0)&&(du->d_name[0]=='.'))
-            {
-                continue;
-            }
-            alloc=strbuf_next_alloc(alloc,shu+1);
-            struct wenjian *newbuf = (struct wenjian *)realloc(wj,alloc*sizeof(struct wenjian));//realloc(要被重新分配的内存块，分配大小字节数)                                                                        //分配大小字节数：个数（size_t)*sizeof(类型)
-            if (newbuf == NULL)
-            {
-                return 1;
-            }
-            wj=newbuf;
-            strcpy(wj[shu].name,du->d_name);//可以把strbuf的动态扩容拿过来
-
-            //存储文件数据
-            char qlujing[PATH_MAX];
-            snprintf (qlujing,sizeof(qlujing),"%s/%s",lujing[x],du->d_name);
-            lstat(qlujing,&wj[shu].shujv);//避免递归遇到链接循环//需要lujing+du->d_name//wj的第shu个盒子里面有一个小盒子的地址
-            shu++;
-        }
-        closedir(dir);
-
-        //文件名排序
-        if(t==1) 
-        {
-            qsort(wj,shu,sizeof(struct wenjian),shijian);//时间从新到旧
-        }
-        else
-        {
-            qsort(wj,shu,sizeof(struct wenjian),shunxu);//顺序
-        }
-
-        //循环文件打印
-        for(int j=0;j<shu;j++)//wj的个数，第几个文件。
-        {
-            int y=j;//实际打印哪个文件
-            if(r==1) y=shu-1-j;//逆序
-            if(i==1) printf("%lu ",wj[y].shujv.st_ino);
-            if(l==1)
-            {
-                mode_t m=wj[y].shujv.st_mode;
-                char buf[11]={0};
-                qianzhui(m,buf);
-                printf("%s %ld %d %d %ld %ld %s\n",buf,wj[y].shujv.st_nlink,wj[y].shujv.st_uid,wj[y].shujv.st_gid,wj[y].shujv.st_size,wj[y].shujv.st_mtime,wj[y].name);
-            }
-            else
-            {
-                if(s==1) printf("%ld ",wj[y].shujv.st_size);
-                printf("%s\n",wj[y].name);
-            }
-        }
-
-        //清空wj，为下一个路径准备
-        free(wj);
-    }
+    ls(lujing,jing);
     return 0;
 }
