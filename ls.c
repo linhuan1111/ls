@@ -211,7 +211,7 @@ int main(int argc,char *argv[])
         {
             int f=0;
             while(argv[z][f]!='\0')//例：-art 是一整块，整个词是外层的一块，以'\0'结尾(感觉可以看作字符串)
-            {                      //每个块之间的‘ ’被shell吞掉(so 其实还不明白shell是什么)
+            {                      //每个块之间的‘ ’被shell吞掉
                 f++;
                 if(argv[z][f]=='a') a=1;
                 if(argv[z][f]=='l') l=1;
