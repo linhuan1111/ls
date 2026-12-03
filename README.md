@@ -173,17 +173,76 @@ void qsort(void *base, size_t nmemb, size_t size,int (*compar)(const void *, con
 	• 等于 0：两者顺序不变（相等元素在排序后的相对位置未指定/不稳定）。
 	• 大于 0：第一个参数排在第二个参数之后。
 
+#### 比较1数字大小（时间排序）(小到大)
 ```
     int bijiao(const void *a,const void *b)  //大(晚)的在前，降序
     {
         time_t ia=((struct wenjian*)a)->shujv.st_mtime;//根据结构体大小向后读字节，必须先强转
         time_t ib=((struct wenjian*)b)->shujv.st_mtime;
-        return ib-ia;
+        return (ia>ib)-(ia<ib);
     }
 ```
-
+#### 比较2字符串（文件名排序）（小到大）
+```
 int strcmp(const char *str1, const char *str2)
+```
 strcmp，比较函数，指针进入字符串挨个字符比较，遇'\0'为止
+
 如果 string1 小于 string2 ，则返回小于0 的值；
 如果 string1 大于 string2 ，则返回大于0 的值；
 如果它们相等，则返回 0 。
+
+### -R 递归
+ls -R 会递归列出目标目录及其所有子目录的内容，输出按“目录标题 + 对应内容列表”分块展示，各块之间用空行分隔。
+
+典型输出示例：
+
+假设目录结构为：
+• project/ 下有 README.md 和子目录 src/
+• src/ 下有 main.py 和空目录 tests/
+执行 ls -R project 的输出形式如下：
+```
+text
+project:
+README.md  src
+
+project/src:
+main.py  tests
+
+project/src/tests:
+```
+输出结构特点
+
+• 路径头（带冒号 :）：每个被列出的目录开头都会单独一行显示其路径（如 project/src:），方便区分不同层级的文件归属。
+
+• 空行分隔：每完成一个目录的内容输出，通常会空一行再进入下一个子目录。
+
+• 遍历顺序：通常按目录名称的字母顺序逐层深入遍历；遇到空子目录（如 project/src/tests:）时，仅输出路径头，下方无条目。
+
+• 默认不包含隐藏文件：除非同时加上 -a 或 -A（例如 ls -laR），否则以 . 开头的隐藏文件和隐藏目录不会出现在输出中。
+
+### 彩色输出的实现
+ls --color=auto 会根据文件类型着色。颜色配置存储在 LS_COLORS 环境变量中：
+```
+echo $LS_COLORS
+// rs=0:di=01;34:ln=01;36:mh=00:pi=40;33:so=01;35:...
+```
+格式是 类型代码=ANSI颜色码。解析逻辑：
+```
+char *ls_colors = getenv("LS_COLORS");// 根据 d_type 或文件扩展名匹配颜色码
+if (S_ISDIR(mode)) {
+    printf("\033[01;34m%s\033[0m", name);  // 蓝色目录
+} else if (mode & S_IXUSR) {
+    printf("\033[01;32m%s\033[0m", name);  // 绿色可执行
+}
+```
+ls的输出颜色有以下几种，
+白色：表示普通文件
+蓝色：表示目录
+绿色：表示可执行文件
+红色：表示压缩文件
+浅蓝色：链接文件
+红色闪烁：表示链接 的文件有问题
+黄色：表示设备文件
+灰色：表示其他文件
+

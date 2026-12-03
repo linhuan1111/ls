@@ -1,3 +1,5 @@
+#define _GNU_SOURCE
+
 #include<stdio.h>//printf,perror打印错误信息
 #include<dirent.h>//打开、读取、关闭文件
 #include<string.h>//strcpy（目标，来源），搬运字符串，带'\0'；对比memcpy（目标，来源，字节数）,不带'\0'
@@ -52,7 +54,7 @@
 
 void qianzhui(mode_t m,char buf[11])
 {
-    buf[0]=S_ISDIR(m)?'d':S_ISREG(m)?'-':S_ISLNK(m)?'l':'?';//判断文件类型，下为判断权限
+   buf[0]=S_ISDIR(m)?'d':S_ISREG(m)?'-':S_ISLNK(m)?'l':S_ISSOCK(m)?'s':'?';//判断文件类型，下为判断权限
     buf[1]=(m&S_IRUSR)?'r':'-';//读//按位与，有0就为0；表达式 m & S_IRUSR（假设 m 就是 st_mode）是标准的按位与（Bitwise AND）位掩码操作，
     buf[2]=(m&S_IWUSR)?'w':'-';//写//用来检测文件所有者是否具有“读”权限。宏定义的值：S_IRUSR 在系统头文件中被定义二进制 0000 0001 0000 0000）。
     buf[3]=(m&S_IXUSR)?'x':'-';//执行//只有代表“所有者读权限”的那一位是 1，其余位全为 0。
@@ -93,7 +95,7 @@ void ls(const char*lujing[],int jing)
         if(dir==NULL)
         {
             perror("opendir");  //打印错误信息
-            return;
+            continue;
         }
 
         //存储文件名
@@ -143,12 +145,35 @@ void ls(const char*lujing[],int jing)
                 mode_t m=wj[y].shujv.st_mode;
                 char buf[11]={0};
                 qianzhui(m,buf);
-                printf("%s %ld %d %d %ld %ld %s\n",buf,wj[y].shujv.st_nlink,wj[y].shujv.st_uid,wj[y].shujv.st_gid,wj[y].shujv.st_size,wj[y].shujv.st_mtime,wj[y].name);
+                printf("%s %ld %8d %8d %8ld %ld ",buf,wj[y].shujv.st_nlink,wj[y].shujv.st_uid,wj[y].shujv.st_gid,wj[y].shujv.st_size,wj[y].shujv.st_mtime);
+                if(S_ISDIR(wj[y].shujv.st_mode)) //目录，蓝色
+                {
+                    printf("\033[1;34m%s\033[0m\n", wj[y].name);
+                }
+                else if(wj[y].shujv.st_mode & S_IXUSR)//可执行，绿色
+                {
+                    printf("\033[1;32m%s\033[0m\n", wj[y].name);
+                }
+                else
+                {
+                    printf("%s\n", wj[y].name);
+                }
             }
             else
             {
                 if(s==1) printf("%ld ",wj[y].shujv.st_size);
-                printf("%s\n",wj[y].name);
+                if(S_ISDIR(wj[y].shujv.st_mode)) //目录，蓝色
+                {
+                    printf("\033[1;34m%s\033[0m\n", wj[y].name);
+                }
+                else if(wj[y].shujv.st_mode & S_IXUSR)//可执行，绿色
+                {
+                    printf("\033[1;32m%s\033[0m\n", wj[y].name);
+                }
+                else
+                {
+                    printf("%s\n", wj[y].name);
+                }
             }
         }
         if(R==1)
