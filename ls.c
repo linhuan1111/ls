@@ -2,13 +2,16 @@
 
 #include<stdio.h>//printf,perror打印错误信息
 #include<dirent.h>//打开、读取、关闭文件
-#include<string.h>//strcpy（目标，来源），搬运字符串，带'\0'；对比memcpy（目标，来源，字节数）,不带'\0'
-#include<stdlib.h>//用strbuf了，realloc之类的//qsort排序
-#include<time.h>
+#include<string.h>//strcpy,strcmp搬运字符串
+#include<stdlib.h>//realloc,qsort排序
+#include<time.h>//localtime_r,strftime格式化时间
 #include<sys/types.h>//很多类型
 #include<sys/stat.h>//定义struct stat和其他文件类型的宏
-#include<unistd.h>
+#include<unistd.h>//readlink
 #include<limits.h>//防溢出，要用PATH_MAX(文件路径名的最大长度限制)
+#include<pwd.h>//getpwuid，根据UID查用户名
+#include<grp.h>//getgrgid，根据GID查组名
+
 //初始化什么呢？根据函数定义
     DIR *dir;//系统提前定义好的一个类型，代表"一个被打开的目录"的地址
     struct wenjian
@@ -16,18 +19,8 @@
         char name[256];
         struct stat shujv;
     };
-    struct dirent *du;//#include<dirent.h>里面定义的，直接用,不能加新的类
-    
-    /*
-    struct dirent
-    {
-    __ino_t d_ino; (inode 编号)             
-    __off_t d_off; (目录内部的偏移量)             
-    unsigned short d_reclen; (这一条记录占多少字节)  
-    unsigned char d_type; (类型：普通文件/目录/链接…)     
-    char d_name[256]; (文件名字符串)         
-    };
-    */
+    struct dirent *du;//#include<dirent.h>里面定义的，直接用
+
    int a=0;//'.'开头的
    int l=0;
    int R=0;
@@ -40,7 +33,7 @@
 {
     if (alloc == 0)
         alloc = 1;
-    while (alloc < need) 
+    while (alloc < need)
     {
         if (alloc > ((size_t)-1) / 2) //防溢出
         {
@@ -52,19 +45,38 @@
     return alloc;
 }
 
+//根据UID查用户名，查不到就显示数字
+void user_name(uid_t uid,char *name,size_t size)
+{
+    struct passwd *pwd=getpwuid(uid);
+    if(pwd!=NULL) snprintf(name,size,"%s",pwd->pw_name);
+    else snprintf(name,size,"%u",(unsigned int)uid);
+}
+
+//根据GID查组名，查不到就显示数字
+void group_name(gid_t gid,char *name,size_t size)
+{
+    struct group *grp=getgrgid(gid);
+    if(grp!=NULL) snprintf(name,size,"%s",grp->gr_name);
+    else snprintf(name,size,"%lu",(unsigned long)gid);
+}
+
 void qianzhui(mode_t m,char buf[11])
 {
-   buf[0]=S_ISDIR(m)?'d':S_ISREG(m)?'-':S_ISLNK(m)?'l':S_ISSOCK(m)?'s':'?';//判断文件类型，下为判断权限
-    buf[1]=(m&S_IRUSR)?'r':'-';//读//按位与，有0就为0；表达式 m & S_IRUSR（假设 m 就是 st_mode）是标准的按位与（Bitwise AND）位掩码操作，
-    buf[2]=(m&S_IWUSR)?'w':'-';//写//用来检测文件所有者是否具有“读”权限。宏定义的值：S_IRUSR 在系统头文件中被定义二进制 0000 0001 0000 0000）。
-    buf[3]=(m&S_IXUSR)?'x':'-';//执行//只有代表“所有者读权限”的那一位是 1，其余位全为 0。
+   buf[0]=S_ISDIR(m)?'d':S_ISREG(m)?'-':S_ISLNK(m)?'l':S_ISSOCK(m)?'s':S_ISCHR(m)?'c':S_ISBLK(m)?'b':S_ISFIFO(m)?'p':'?';//判断文件类型
+    buf[1]=(m&S_IRUSR)?'r':'-';//所有者读
+    buf[2]=(m&S_IWUSR)?'w':'-';//所有者写
+    buf[3]=(m&S_IXUSR)?'x':'-';//所有者执行
     buf[4]=(m&S_IRGRP)?'r':'-';
     buf[5]=(m&S_IWGRP)?'w':'-';
     buf[6]=(m&S_IXGRP)?'x':'-';
-    buf[7]=(m&S_IROTH)?'r':'-'; 
+    buf[7]=(m&S_IROTH)?'r':'-';
     buf[8]=(m&S_IWOTH)?'w':'-';
     buf[9]=(m&S_IXOTH)?'x':'-';
-    buf[10]='\0';                      
+    if(m&S_ISUID) buf[3]=(m&S_IXUSR)?'s':'S';//setuid位，将对运行该文件的进程授予基于文件属主的访问权限。该访问权限不是基于正在运行可执行文件的用户
+    if(m&S_ISGID) buf[6]=(m&S_IXGRP)?'s':'S';//setgid位，可将进程的有效组 ID (group ID, GID) 更改为拥有该文件的组，并基于授予该组的权限对用户授权访问权限。
+    if(m&S_ISVTX) buf[9]=(m&S_IXOTH)?'t':'T';//粘滞位，只有文件属主、目录属主或特权用户才可以删除文件
+    buf[10]='\0';
 }
 
 int shunxu(const void *a,const void *b)
@@ -75,129 +87,185 @@ int shunxu(const void *a,const void *b)
 
 int shijian(const void *a,const void *b)//大(晚)的在前，降序
 {
-    time_t ia=((struct wenjian*)a)->shujv.st_mtime;//根据结构体向后读字节，必须先强转
+    time_t ia=((struct wenjian*)a)->shujv.st_mtime;
     time_t ib=((struct wenjian*)b)->shujv.st_mtime;
     return (ia<ib)-(ia>ib);
 }
 
-void ls(const char*lujing[],int jing)
+//打印
+void dayin(struct wenjian *wj,const char *quanlujing,int owner_width,int group_width,int size_width)
 {
-     //路径循环
-    if(jing==0) jing=1;
-    for(int x=0;x<jing;x++)//jing等于实际存的格子个数(从1开始数)
+    char buf[11]={0};
+    char owner[64],group[64],time[32];
+    struct tm tm_buf;
+    mode_t m=wj->shujv.st_mode;
+    qianzhui(m,buf);
+    user_name(wj->shujv.st_uid,owner,sizeof(owner));
+    group_name(wj->shujv.st_gid,group,sizeof(group));
+    localtime_r(&wj->shujv.st_mtime,&tm_buf);
+    strftime(time,sizeof(time),"%b %e %H:%M",&tm_buf);
+
+    if(i==1) printf("%lu ",(unsigned long)wj->shujv.st_ino);
+    if(s==1) printf("%llu ",(unsigned long long)((wj->shujv.st_blocks+1)/2));//块数，不是字节数
+    if(l==1)
     {
-        struct wenjian *wj=NULL;
-        size_t alloc=0;
-        int shu=0;//记录在wj存了多少个文件名
-        char qlujing[PATH_MAX];
-        //读取文件名
-        dir=opendir(lujing[x]);
-        if(dir==NULL)
+        printf("%s %2lu %-*s %-*s %*lld %s",buf,(unsigned long)wj->shujv.st_nlink,owner_width,owner,group_width,group,size_width,(long long)wj->shujv.st_size,time);
+    }
+    if(S_ISDIR(m)) printf(" \033[1;34m%s\033[0m",wj->name);//目录蓝
+    else if(S_ISLNK(m)) printf(" \033[1;36m%s\033[0m",wj->name);//链接青
+    else if(S_ISREG(m)&&(m&S_IXUSR)) printf(" \033[1;32m%s\033[0m",wj->name);//可执行绿
+    else printf(" %s",wj->name);
+
+    if(l==1&&S_ISLNK(m))
+    {
+        char target[4096];
+        ssize_t len=readlink(quanlujing,target,sizeof(target)-1);
+        if(len==-1) perror("readlink");
+        else { target[len]='\0'; printf("->%s",target); }
+    }
+    printf("\n");
+}
+
+//拼路径：末尾带/就不重复加/
+void pinlujing(char *out,size_t size,const char *path,const char *name)
+{
+    size_t len=strlen(path);
+    if(len>0&&path[len-1]=='/') snprintf(out,size,"%s%s",path,name);
+    else snprintf(out,size,"%s/%s",path,name);
+}
+
+//列一个目录
+void mulu(const char *lujing)
+{
+    struct wenjian *wj=NULL;
+    size_t alloc=0;
+    int shu=0;//记录在wj存了多少个文件名
+    char qlujing[PATH_MAX];
+
+    dir=opendir(lujing);
+    if(dir==NULL)
+    {
+        perror("opendir");
+        return;
+    }
+
+    while((du=readdir(dir))!=NULL)
+    {
+        if((a==0)&&(du->d_name[0]=='.'))
         {
-            perror("opendir");  //打印错误信息
             continue;
         }
-
-        //存储文件名
-        while((du=readdir(dir))!=NULL)//现在本身就是打印全体的，需要在没有-a的时候隐藏隐藏文件
+        alloc=strbuf_next_alloc(alloc,shu+1);
+        struct wenjian *newbuf=(struct wenjian *)realloc(wj,alloc*sizeof(struct wenjian));
+        if(newbuf==NULL)
         {
-            if((a==0)&&(du->d_name[0]=='.'))
-            {
-                continue;
-            }
-            alloc=strbuf_next_alloc(alloc,shu+1);
-            struct wenjian *newbuf = (struct wenjian *)realloc(wj,alloc*sizeof(struct wenjian));//realloc(要被重新分配的内存块，分配大小字节数)                                                                        //分配大小字节数：个数（size_t)*sizeof(类型)
-            if (newbuf == NULL)
-            {
-                perror("realloc");  //打印错误信息
-                return;
-            }
-            wj=newbuf;
-            strcpy(wj[shu].name,du->d_name);//可以把strbuf的动态扩容拿过来
-
-            //存储文件数据
-            snprintf (qlujing,sizeof(qlujing),"%s/%s",lujing[x],du->d_name);
-            lstat(qlujing,&wj[shu].shujv);//避免递归遇到链接循环//需要lujing+du->d_name//wj的第shu个盒子里面有一个小盒子的地址
-            shu++;
+            perror("realloc");
+            free(wj);
+            closedir(dir);
+            return;
         }
-        closedir(dir);
+        wj=newbuf;
+        strcpy(wj[shu].name,du->d_name);
+        pinlujing(qlujing,sizeof(qlujing),lujing,du->d_name);
+        lstat(qlujing,&wj[shu].shujv);
+        shu++;
+    }
+    closedir(dir);
 
-        //文件名排序
-        if(t==1) 
-        {
-            qsort(wj,shu,sizeof(struct wenjian),shijian);//时间从新到旧
-        }
-        else
-        {
-            qsort(wj,shu,sizeof(struct wenjian),shunxu);//顺序
-        }
+    if(t==1) qsort(wj,shu,sizeof(struct wenjian),shijian);//按时间排序
+    else qsort(wj,shu,sizeof(struct wenjian),shunxu);//按名字排序
 
-        if(R==1) printf("%s:\n",lujing[x]);
+    //算三列的最大宽度，让不同长度的名字也能对齐
+    int owner_width=8,group_width=8,size_width=8;
+    for(int j=0;j<shu;j++)
+    {
+        char owner[64],group[64],time[32],size_str[32];
+        user_name(wj[j].shujv.st_uid,owner,sizeof(owner));
+        group_name(wj[j].shujv.st_gid,group,sizeof(group));
+        strftime(time,sizeof(time),"%b %e %H:%M",&tm_buf);
+        snprintf(size_str,sizeof(size_str),"%lld",(long long)wj[j].shujv.st_size);
+        int len=strlen(owner);
+        if(len>owner_width) owner_width=len;
+        len=strlen(group);
+        if(len>group_width) group_width=len;
+        len=strlen(size_str);
+        if(len>size_width) size_width=len;
+    }
 
-        //循环文件打印
-        for(int j=0;j<shu;j++)//wj的个数，第几个文件。
+    if(l==1)//total
+    {
+        unsigned long long total=0;
+        for(int j=0;j<shu;j++) total+=wj[j].shujv.st_blocks;//st_blocks 是文件"占了多少个 512字节的块"。512字节的块数 → 1KB的块数。系统-l的total就是按1KB算的。
+        printf("total %llu\n",(total+1)/2);//向上取整
+    }
+
+    for(int j=0;j<shu;j++)
+    {
+        int y=j;
+        if(r==1) y=shu-1-j;//逆序
+        pinlujing(qlujing,sizeof(qlujing),lujing,wj[y].name);
+        dayin(&wj[y],qlujing,owner_width,group_width,size_width);
+    }
+
+    if(R==1)
+    {
+        for(int j=0;j<shu;j++)
         {
-            int y=j;//实际打印哪个文件
-            if(r==1) y=shu-1-j;//逆序
-            if(i==1) printf("%lu ",wj[y].shujv.st_ino);
-            if(l==1)
+            int y=j;
+            if(r==1) y=shu-1-j;  //-r时递归顺序也反过来
+            if((strcmp(wj[y].name,".")!=0)&&(strcmp(wj[y].name,"..")!=0))
             {
-                mode_t m=wj[y].shujv.st_mode;
-                char buf[11]={0};
-                qianzhui(m,buf);
-                printf("%s %ld %8d %8d %8ld %ld ",buf,wj[y].shujv.st_nlink,wj[y].shujv.st_uid,wj[y].shujv.st_gid,wj[y].shujv.st_size,wj[y].shujv.st_mtime);
-                if(S_ISDIR(wj[y].shujv.st_mode)) //目录，蓝色
-                {
-                    printf("\033[1;34m%s\033[0m\n", wj[y].name);
-                }
-                else if(wj[y].shujv.st_mode & S_IXUSR)//可执行，绿色
-                {
-                    printf("\033[1;32m%s\033[0m\n", wj[y].name);
-                }
-                else
-                {
-                    printf("%s\n", wj[y].name);
-                }
-            }
-            else
-            {
-                if(s==1) printf("%ld ",wj[y].shujv.st_size);
-                if(S_ISDIR(wj[y].shujv.st_mode)) //目录，蓝色
-                {
-                    printf("\033[1;34m%s\033[0m\n", wj[y].name);
-                }
-                else if(wj[y].shujv.st_mode & S_IXUSR)//可执行，绿色
-                {
-                    printf("\033[1;32m%s\033[0m\n", wj[y].name);
-                }
-                else
-                {
-                    printf("%s\n", wj[y].name);
-                }
-            }
-        }
-        if(R==1)
-        {
-            for(int y=0;y<shu;y++)
-            {
-                if((strcmp(wj[y].name,".")!=0)&&(strcmp(wj[y].name,"..")!=0))
+                if(S_ISDIR(wj[y].shujv.st_mode))
                 {
                     char qqlujing[PATH_MAX];
-                    snprintf(qqlujing,sizeof(qqlujing),"%s/%s",lujing[x],wj[y].name);
-                    if(S_ISDIR(wj[y].shujv.st_mode))
-                    {
-                        printf("\n");
-                        const char *newlujing[1]={0};
-                        newlujing[0]=qqlujing;
-                        ls(newlujing,1);
-                    }
+                    pinlujing(qqlujing,sizeof(qqlujing),lujing,wj[y].name);
+                    printf("\n%s:\n",qqlujing);
+                    mulu(qqlujing);
                 }
             }
         }
-        //清空wj，为下一个路径准备
-        free(wj);
+    }
+    free(wj);
+}
+
+void ls(const char*lujing[],int jing)
+{
+    if(jing==0) jing=1;
+
+    //先打印非目录参数（文件）
+    for(int x=0;x<jing;x++)
+    {
+        struct stat st;
+        if(lstat(lujing[x],&st)==-1)
+        {
+            perror(lujing[x]);
+            continue;
+        }
+        if(!S_ISDIR(st.st_mode))
+        {
+            struct wenjian wj;
+            snprintf(wj.name,sizeof(wj.name),"%s",lujing[x]);
+            wj.shujv=st;
+            dayin(&wj,lujing[x],8,8,8);
+        }
+    }
+
+    //再打印目录参数（带标题）
+    int first=1;
+    for(int x=0;x<jing;x++)
+    {
+        struct stat st;
+        if((lstat(lujing[x],&st)==-1)||(!S_ISDIR(st.st_mode))) continue;
+        if((jing>1)||(R==1))
+        {
+            if(!first) printf("\n");
+            first=0;
+            printf("%s:\n",lujing[x]);
+        }
+        mulu(lujing[x]);
     }
 }
+
 int main(int argc,char *argv[])
 {
     const char*lujing[PATH_MAX]={0};//"."表示当前路径
@@ -207,11 +275,11 @@ int main(int argc,char *argv[])
     //读取命令行参数、路径
     for(int z=1;z<argc;z++)
     {
-        if(argv[z][0]=='-')//argv本身就是两层，外层会用‘ ’隔开，内层可以再一个个看
+        if(argv[z][0]=='-')//argv本身就是两层，外层会用' '隔开，内层可以再一个个看
         {
             int f=0;
-            while(argv[z][f]!='\0')//例：-art 是一整块，整个词是外层的一块，以'\0'结尾(感觉可以看作字符串)
-            {                      //每个块之间的‘ ’被shell吞掉
+            while(argv[z][f]!='\0')//例：-art 是一整块，整个词是外层的一块，以'\0'结尾
+            {
                 f++;
                 if(argv[z][f]=='a') a=1;
                 if(argv[z][f]=='l') l=1;

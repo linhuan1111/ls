@@ -132,6 +132,25 @@ S_ISLNK();链接
 
 Unix 系统中用来判断文件类型的宏（在 Python 的 stat 模块中也有同名函数），用于检查 stat 结构体中的 st_mode 是否表示常规文件（regular file）。
 
+特殊：（也会显示）
+setuid 权限    S_ISUID
+
+对可执行文件设置 setuid 权限时，将对运行该文件的进程授予基于文件属主的访问权限。该访问权限不是基于正在运行可执行文件的用户。使用此特殊权限，用户可以访问通常只有属主才可访问的文件和目录。
+此特殊权限会带来安全风险。一些确定的用户甚至可以在 setuid 进程执行完毕后，找到保持由该进程授予他们的权限的方法。
+
+在程序中使用具有保留 UID (0–100) 的 setuid 权限可能无法正确设置有效的 UID。请使用 shell 脚本或避免将保留的 UID 用于 setuid 权限。
+
+setgid 权限    S_ISGID
+
+setgid 权限与 setuid 权限类似。可将进程的有效组 ID (group ID, GID) 更改为拥有该文件的组，并基于授予该组的权限对用户授权访问权限。/usr/bin/mail 命令拥有 setgid 权限：
+将 setgid 权限应用于目录时，该目录中已创建的文件将属于该目录所属于的组。这些文件不属于创建进程所属于的组。在目录中拥有写和执行权限的任何用户都可以在其中创建文件。但是，文件将属于拥有该目录的组，而不是用户所属于的组。
+
+应对系统中未经授权使用 setgid 权限获取超级用户功能的情况进行监视。可疑权限为非常规组而不是 root 或 bin 授予对此类程序的访问权限。要搜索并列出所有使用此权限的文件，请参见如何使用特殊文件权限查找文件。
+
+Sticky 位   S_ISVTX
+
+sticky 位是保护目录中文件的权限位。如果对目录设置了 sticky 位，则只有文件属主、目录属主或特权用户才可以删除文件。root 用户和主管理员角色即是特权用户。sticky 位禁止用户从公共目录（如 /tmp）中删除其他用户的文件：
+
 基本用途
 • 返回值：如果 mode 来自常规文件，返回非零值（真）；否则返回 0（假）。
 • 常见来源：通常先通过 stat()、lstat() 或 fstat() 获取 struct stat，再传入 sb.st_mode。
@@ -246,3 +265,91 @@ ls的输出颜色有以下几种，
 黄色：表示设备文件
 灰色：表示其他文件
 
+### 显示用户名/组名
+getpwuid函数返回一个指向passwd结构的指针，该结构体包含的内容如下：
+```
+struct passwd {
+               char   *pw_name;       /* username */
+               char   *pw_passwd;     /* user password */
+               uid_t   pw_uid;        /* user ID */
+               gid_t   pw_gid;        /* group ID */
+               char   *pw_gecos;      /* user information */
+               char   *pw_dir;        /* home directory */
+               char   *pw_shell;      /* shell program */
+           };
+```
+函数名	getpwuid
+相关函数	getpwnam，getpwnam_r，getpwuid_r
+表头文件	#include <sys/types.h>  、#include <pwd.h>
+函数定义	struct passwd *getpwuid(uid_t uid);
+函数说明	getpwuid（）根据用户ID返回passwd结构体的用户信息。
+返回值	返回passwd结构的指针
+```
+#include <iostream>
+#include <pwd.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/types.h>
+#include <errno.h>
+#include <unistd.h>
+ 
+using namespace std;
+ 
+int main()
+{
+    struct passwd *pwd;
+    uid_t loguid = getuid(); //有效的uid
+    pwd = getpwuid(loguid);
+    printf("uid_t=========================%d\n", loguid);
+    printf("logname=======================%s\n", pwd->pw_name);
+    printf("passwd========================%s\n", pwd->pw_passwd);
+    printf("pw_uid========================%d\n", pwd->pw_uid);
+    printf("pw_gid========================%d\n", pwd->pw_gid);
+    printf("pw_gecos======================%s\n", pwd->pw_gecos);
+    printf("pw_dir========================%s\n", pwd->pw_dir);
+    printf("pw_shell======================%s\n", pwd->pw_shell);
+ 
+    cout << "Hello World!" << endl;
+    return 0;
+}
+```
+### 显示时间
+```
+#include time 
+
+struct tm {
+    int tm_year;   // 年份，从1900算起
+    int tm_mon;    // 月，0~11
+    int tm_mday;   // 日，1~31
+    int tm_hour;   // 时
+    int tm_min;    // 分
+    int tm_sec;    // 秒
+    ...
+};
+
+struct tm *localtime_r(const time_t *timeval, struct tm *result);//前装进后，改格式年月日
+
+size_t strftime(char *str, size_t maxsize, const char *format, const struct tm *timeptr)
+```
+参数
+str -- 这是指向目标数组的指针，用来复制产生的 C 字符串。
+maxsize -- 这是被复制到 str 的最大字符数。
+format -- 这是 C 字符串，包含了普通字符和特殊格式说明符的任何组合。
+用到的strftime格式符说明
+%d：补零两位的日期（取值范围01~31）
+%m：补零两位的月份（取值范围01~12）
+%Y：四位完整年份
+%H：24小时制补零两位的小时（取值范围00~23）
+%M：补零两位的分钟（取值范围00~59）
+%S：补零两位的秒数（取值范围00~59）
+### 显示链接
+```
+#include<unistd.h>
+ssize_t readlink(const char *path, char *buf, size_t bufsiz);
+```
+函数说明：
+
+readlink()会将参数path的符号链接内容存储到参数buf所指的内存空间，返回的内容不是以\000作字符串结尾，但会将字符串的字符数返回，这使得添加\000变得简单。若参数bufsiz小于符号连接的内容长度，过长的内容会被截断，如果 readlink 第一个参数指向一个文件而不是符号链接时，readlink 设 置errno 为 EINVAL 并返回 -1。 readlink()函数组合了open()、read()和close()的所有操作。
+
+返回值：
+执行成功则返回字符串的字符数，失败返回-1， 错误代码存于errno。
