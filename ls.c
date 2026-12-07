@@ -179,10 +179,9 @@ void mulu(const char *lujing)
     int owner_width=8,group_width=8,size_width=8;
     for(int j=0;j<shu;j++)
     {
-        char owner[64],group[64],time[32],size_str[32];
+        char owner[64],group[64],size_str[32];
         user_name(wj[j].shujv.st_uid,owner,sizeof(owner));
         group_name(wj[j].shujv.st_gid,group,sizeof(group));
-        strftime(time,sizeof(time),"%b %e %H:%M",&tm_buf);
         snprintf(size_str,sizeof(size_str),"%lld",(long long)wj[j].shujv.st_size);
         int len=strlen(owner);
         if(len>owner_width) owner_width=len;
